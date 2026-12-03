@@ -71,6 +71,7 @@ public:
 
     /// The date part is a constant argument, which the types don't show: the rule is added for every part.
     void updateHashOfWeekRule(SipHash & hash, const DataTypes & /*arguments*/) const override { updateHashOfWeekSpec(hash, week_spec); }
+    void updateHash(SipHash & hash) const override { updateHashOfWeekSpec(hash, week_spec); }
 
     [[nodiscard]] bool useDefaultImplementationForConstants() const override { return true; }
 

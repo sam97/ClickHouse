@@ -354,6 +354,7 @@ public:
 
     /// The unit is a constant argument, which the types don't show: the rule is added for every unit.
     void updateHashOfWeekRule(SipHash & hash, const DataTypes & /*arguments*/) const override { hash.update(first_weekday); }
+    void updateHash(SipHash & hash) const override { hash.update(first_weekday); }
 
     [[nodiscard]] bool isVariadic() const override { return true; }
     [[nodiscard]] bool isSuitableForShortCircuitArgumentsExecution(const DataTypesWithConstInfo & /*arguments*/) const override { return true; }

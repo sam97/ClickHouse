@@ -43,6 +43,7 @@ class IFunctionBase;
 /// A function that resolves the `week_functions_*` settings when it is built. Two builds of the same expression, one with
 /// the settings of the server (a table key) and one with the settings of a query, can then compute different values,
 /// though they have the same name. The index analysis must not take one for the other, see `KeyCondition` and `matchTrees`.
+/// Such a function also hashes the rule it resolved in `updateHash`, as a function that captures a setting must.
 class IWeekSettingsDependentFunction
 {
 public:

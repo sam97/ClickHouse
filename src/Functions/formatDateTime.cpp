@@ -1003,6 +1003,8 @@ public:
             updateHashOfWeekSpec(hash, mysql_w_day_of_week_spec);
     }
 
+    void updateHash(SipHash & hash) const override { updateHashOfWeekRule(hash, {}); }
+
     [[nodiscard]] bool useDefaultImplementationForConstants() const override { return true; }
 
     /// A LowCardinality dictionary always contains the default value, and the empty string is not a

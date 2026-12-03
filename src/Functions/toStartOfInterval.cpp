@@ -257,6 +257,8 @@ public:
             hash.update(first_weekday);
     }
 
+    void updateHash(SipHash & hash) const override { hash.update(first_weekday); }
+
     [[nodiscard]] bool isVariadic() const override { return true; }
     [[nodiscard]] size_t getNumberOfArguments() const override { return 0; }
     [[nodiscard]] bool isSuitableForShortCircuitArgumentsExecution(const DataTypesWithConstInfo & /*arguments*/) const override { return false; }

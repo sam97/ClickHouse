@@ -35,6 +35,8 @@ public:
             hash.update(transform.first_weekday);
     }
 
+    void updateHash(SipHash & hash) const override { updateHashOfWeekRule(hash, {}); }
+
     [[nodiscard]] String getSignatureString() const override
     {
         if constexpr (std::is_same_v<ToDataType, DataTypeDateTime>)

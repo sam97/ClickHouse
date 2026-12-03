@@ -44,6 +44,8 @@ public:
             updateHashOfWeekSpec(hash, default_spec);
     }
 
+    void updateHash(SipHash & hash) const override { updateHashOfWeekSpec(hash, default_spec); }
+
     [[nodiscard]] bool isVariadic() const override { return true; }
     [[nodiscard]] bool isSuitableForShortCircuitArgumentsExecution(const DataTypesWithConstInfo & /*arguments*/) const override { return true; }
     [[nodiscard]] size_t getNumberOfArguments() const override { return 0; }
