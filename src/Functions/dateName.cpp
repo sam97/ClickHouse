@@ -54,7 +54,7 @@ template <> struct DataTypeToTimeTypeMap<DataTypeDateTime64>
 template <typename DataType>
 using DateTypeToTimeType = typename DataTypeToTimeTypeMap<DataType>::TimeType;
 
-class FunctionDateNameImpl final : public IFunction
+class FunctionDateNameImpl final : public IFunction, public IWeekSettingsDependentFunction
 {
 public:
     static constexpr auto name = "dateName";
@@ -68,6 +68,9 @@ public:
     }
 
     [[nodiscard]] String getName() const override { return name; }
+
+    /// The date part is a constant argument, which the types don't show: the rule is added for every part.
+    void updateHashOfWeekRule(SipHash & hash, const DataTypes & /*arguments*/) const override { updateHashOfWeekSpec(hash, week_spec); }
 
     [[nodiscard]] bool useDefaultImplementationForConstants() const override { return true; }
 

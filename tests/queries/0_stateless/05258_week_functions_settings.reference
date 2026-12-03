@@ -182,11 +182,15 @@ partition key
 2025-12-28
 2025-12-28
 2025-12-28
-0
+2
 2
 sorting key
-1
 7
+7
+1
+granules saturday	Granules: 28/28
+granules sunday	Granules: 8/28
+granules saturday, explicit mode	Granules: 8/28
 DEFAULT and MATERIALIZED columns
 2026-01-02	2025-12-27	2025-12-27
 2026-01-02	2025-12-28	2025-12-28

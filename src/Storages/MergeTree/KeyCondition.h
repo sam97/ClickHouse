@@ -598,6 +598,9 @@ private:
         /// Filter columns named like a node the key computes (not like a column it reads).
         /// An atom reading one of them is not analyzed against this key.
         const NameSet columns_named_like_key_expressions;
+        /// Filter nodes named like a node the key computes, whose week functions follow other rules than those of the key,
+        /// see `IWeekSettingsDependentFunction`. An atom computing one of them is not analyzed against this key.
+        const NameSet expressions_with_other_week_rules;
         /// If true, an `IN` atom whose set is not built yet is declined instead of building it.
         /// Analysis passes that are not allowed to execute a user subquery set this.
         const bool require_ready_sets = false;

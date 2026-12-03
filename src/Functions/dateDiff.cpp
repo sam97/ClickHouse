@@ -332,11 +332,12 @@ private:
   *
   * The timezone matters because days can have different lengths.
   */
-class FunctionDateDiff final : public IFunction
+class FunctionDateDiff final : public IFunction, public IWeekSettingsDependentFunction
 {
 public:
     FunctionDateDiff(const char * name_, bool is_relative_, UInt8 first_weekday_)
         : function_name(name_)
+        , first_weekday(first_weekday_)
         , impl{function_name, is_relative_, first_weekday_}
     {
     }
@@ -350,6 +351,9 @@ public:
     }
 
     [[nodiscard]] String getName() const override { return function_name; }
+
+    /// The unit is a constant argument, which the types don't show: the rule is added for every unit.
+    void updateHashOfWeekRule(SipHash & hash, const DataTypes & /*arguments*/) const override { hash.update(first_weekday); }
 
     [[nodiscard]] bool isVariadic() const override { return true; }
     [[nodiscard]] bool isSuitableForShortCircuitArgumentsExecution(const DataTypesWithConstInfo & /*arguments*/) const override { return true; }
@@ -412,6 +416,7 @@ public:
     }
 private:
     const char * function_name;
+    const UInt8 first_weekday;
     DateDiffImpl impl;
 };
 

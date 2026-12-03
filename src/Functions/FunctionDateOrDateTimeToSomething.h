@@ -2,6 +2,7 @@
 #include <DataTypes/DataTypeInterval.h>
 #include <DataTypes/DataTypesNumber.h>
 #include <Functions/IFunctionDateOrDateTime.h>
+#include <Functions/WeekFunctionsSettings.h>
 #include <Interpreters/castColumn.h>
 
 namespace DB
@@ -15,7 +16,7 @@ namespace ErrorCodes
 
 /// See DateTimeTransforms.h
 template <typename ToDataType, typename Transform>
-class FunctionDateOrDateTimeToSomething final : public IFunctionDateOrDateTime<Transform>
+class FunctionDateOrDateTimeToSomething final : public IFunctionDateOrDateTime<Transform>, public IWeekSettingsDependentFunction
 {
 public:
     static FunctionPtr create(ContextPtr context) { return std::make_shared<FunctionDateOrDateTimeToSomething>(makeTransform(context)); }
@@ -25,6 +26,13 @@ public:
     explicit FunctionDateOrDateTimeToSomething(Transform transform_)
         : transform(std::move(transform_))
     {
+    }
+
+    /// Only a transform built from the settings has a rule for weeks, see `makeTransform`.
+    void updateHashOfWeekRule(SipHash & hash, const DataTypes & /*arguments*/) const override
+    {
+        if constexpr (requires { transform.first_weekday; })
+            hash.update(transform.first_weekday);
     }
 
     [[nodiscard]] String getSignatureString() const override

@@ -31,6 +31,7 @@
 #include <Functions/IFunction.h>
 #include <Functions/IFunctionAdaptors.h>
 #include <Functions/IFunctionDateOrDateTime.h>
+#include <Functions/WeekFunctionsSettings.h>
 #include <Functions/geometryConverters.h>
 #include <Common/FieldAccurateComparison.h>
 #include <Common/FieldVisitorToString.h>
@@ -42,6 +43,7 @@
 #include <Common/likePatternToRegexp.h>
 #include <Common/typeid_cast.h>
 #include <Common/UnorderedMapWithMemoryTracking.h>
+#include <Common/UnorderedSetWithMemoryTracking.h>
 #include <DataTypes/DataTypeArray.h>
 #include <DataTypes/DataTypeFixedString.h>
 #include <DataTypes/DataTypeMap.h>
@@ -1789,6 +1791,73 @@ static bool readsInputNamedIn(const ActionsDAG::Node & root, const NameSet & nam
     return false;
 }
 
+/// The rules for weeks of the week functions in the expression of `root`, see `IWeekSettingsDependentFunction`.
+static UInt128 hashOfWeekRules(const ActionsDAG::Node & root)
+{
+    SipHash hash;
+    UnorderedSetWithMemoryTracking<const ActionsDAG::Node *> visited;
+    VectorWithMemoryTracking<const ActionsDAG::Node *> stack{&root};
+    while (!stack.empty())
+    {
+        const auto * node = stack.back();
+        stack.pop_back();
+        if (!visited.insert(node).second)
+            continue;
+        if (node->type == ActionsDAG::ActionType::FUNCTION && node->function_base)
+            updateHashOfWeekRule(hash, *node->function_base);
+        stack.insert(stack.end(), node->children.rbegin(), node->children.rend());
+    }
+    return hash.get128();
+}
+
+/// The week functions resolve the `week_functions_*` settings when they are built: the key with the settings of the
+/// server, the filter with the settings of the query. A filter node named like a key node, but with week functions that
+/// follow other rules, computes other values than the stored ones.
+static NameSet getExpressionsNamedLikeKeyExpressionsWithOtherWeekRules(
+    const ActionsDAGWithInversionPushDown & filter_dag, const ExpressionActions & key_expr)
+{
+    if (!filter_dag.dag)
+        return {};
+
+    UnorderedMapWithMemoryTracking<String, const ActionsDAG::Node *> key_nodes;
+    for (const auto & node : key_expr.getActionsDAG().getNodes())
+        if (node.type == ActionsDAG::ActionType::FUNCTION)
+            key_nodes.emplace(node.result_name, &node);
+
+    NameSet result;
+    for (const auto & node : filter_dag.dag->getNodes())
+    {
+        if (node.type != ActionsDAG::ActionType::FUNCTION)
+            continue;
+        const auto it = key_nodes.find(node.result_name);
+        if (it != key_nodes.end() && hashOfWeekRules(node) != hashOfWeekRules(*it->second))
+            result.insert(node.result_name);
+    }
+
+    return result;
+}
+
+static bool computesNodeNamedIn(const ActionsDAG::Node & root, const NameSet & names)
+{
+    UnorderedSetWithMemoryTracking<const ActionsDAG::Node *> visited;
+    VectorWithMemoryTracking<const ActionsDAG::Node *> stack{&root};
+    while (!stack.empty())
+    {
+        const auto * node = stack.back();
+        stack.pop_back();
+        if (!visited.insert(node).second)
+            continue;
+
+        if (names.contains(node->result_name))
+            return true;
+
+        for (const auto * child : node->children)
+            stack.push_back(child);
+    }
+
+    return false;
+}
+
 void KeyCondition::getAllSpaceFillingCurves(const BuildInfo & info)
 {
     /// So far the only supported function is mortonEncode and hilbertEncode (Morton and Hilbert curves).
@@ -1888,6 +1957,7 @@ KeyCondition::KeyCondition(
         .key_expr = key_expr_,
         .key_subexpr_names = getAllSubexpressionNames(*key_expr_),
         .columns_named_like_key_expressions = getColumnsNamedLikeKeyExpressions(filter_dag, *key_expr_),
+        .expressions_with_other_week_rules = getExpressionsNamedLikeKeyExpressionsWithOtherWeekRules(filter_dag, *key_expr_),
         .require_ready_sets = require_ready_sets_};
 
     if (context->getSettingsRef()[Setting::analyze_index_with_space_filling_curves])
@@ -5483,6 +5553,10 @@ void KeyCondition::extractAtomsFromTree(const RPNBuilderTreeNode & node, const B
 
     if (node_dag && !info.columns_named_like_key_expressions.empty()
         && readsInputNamedIn(*node_dag, info.columns_named_like_key_expressions))
+        return;
+
+    if (node_dag && !info.expressions_with_other_week_rules.empty()
+        && computesNodeNamedIn(*node_dag, info.expressions_with_other_week_rules))
         return;
 
     /// A key expression is never non-deterministic, so a predicate that calls `rand` or `blockSize` (also inside a

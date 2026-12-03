@@ -7,6 +7,7 @@
 #include <Storages/MergeTree/WhatIf/HypotheticalProjection.h>
 #include <Columns/ColumnConst.h>
 #include <Common/FieldAccurateComparison.h>
+#include <Functions/WeekFunctionsSettings.h>
 #include <Functions/FunctionFactory.h>
 #include <Functions/FunctionsLogical.h>
 #include <Functions/IFunctionAdaptors.h>
@@ -323,7 +324,11 @@ static AggregateProjectionInfo getAggregatingProjectionInfo(
     /// a projection that only counts rows can need no column, but the planner needs a table with a column
     if (source_columns.empty())
         source_columns = metadata_snapshot->getColumns().getAllPhysical();
-    ProjectionPlanner projection_planner(projection.query_ast, ColumnsDescription(std::move(source_columns)), context);
+    /// The parts store values of the partition key computed with the server's `week_functions_*` settings, so the
+    /// projection is planned with them. If the query's week functions follow other rules, `matchTrees` doesn't take the
+    /// projection's ones for them, and the projection isn't used for them.
+    ProjectionPlanner projection_planner(
+        projection.query_ast, ColumnsDescription(std::move(source_columns)), withServerWeekFunctionsSettings(context));
 
     AggregateProjectionInfo info;
     info.context = projection_planner.getContext();

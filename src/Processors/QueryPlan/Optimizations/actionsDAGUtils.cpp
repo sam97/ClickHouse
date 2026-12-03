@@ -10,6 +10,7 @@
 #include <Functions/FunctionHelpers.h>
 #include <Functions/FunctionsMiscellaneous.h>
 #include <Functions/IFunction.h>
+#include <Functions/WeekFunctionsSettings.h>
 #include <Columns/ColumnConst.h>
 #include <Columns/ColumnFunction.h>
 #include <Columns/ColumnSet.h>
@@ -385,9 +386,11 @@ static MatchedTrees::Matches matchTreesImpl(
                         {
                             //std::cerr << ".. candidate " << parent->result_name << std::endl;
                             /// One function name resolves to different result types depending on the settings
-                            /// the DAG was built with, and differently-typed results are not one calculation.
+                            /// the DAG was built with, and differently-typed results are not one calculation. Nor are
+                            /// the results of week functions that resolved the `week_functions_*` settings differently.
                             if (parent->type == ActionsDAG::ActionType::FUNCTION && func_name == parent->function_base->getName()
-                                && parent->result_type->equals(*frame.node->result_type))
+                                && parent->result_type->equals(*frame.node->result_type)
+                                && haveSameWeekRule(*parent->function_base, *frame.node->function_base))
                             {
                                 const auto & children = parent->children;
                                 if (children.size() == num_children)

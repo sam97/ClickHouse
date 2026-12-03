@@ -22,6 +22,7 @@ DROP TABLE IF EXISTS t_week_key;
 DROP TABLE IF EXISTS t_week_cache;
 DROP TABLE IF EXISTS t_week_partition;
 DROP TABLE IF EXISTS t_week_sorting;
+DROP TABLE IF EXISTS t_week_sorting_mode;
 DROP TABLE IF EXISTS t_week_default;
 
 SELECT '-- examples';
@@ -539,19 +540,41 @@ ATTACH TABLE t_week_partition;
 INSERT INTO t_week_partition VALUES ('2026-01-02');
 SELECT partition FROM system.parts WHERE database = currentDatabase() AND table = 't_week_partition' AND active;
 
--- A query with a different setting computes other values. Known issue: partition pruning compares them with the stored
--- ones and skips the matching partition, so the first query returns 0 instead of 2. The index analysis matches the
--- expressions by name (https://github.com/ClickHouse/ClickHouse/issues/121844).
+-- A query with a different setting computes other values than the stored ones, though its expression has the same
+-- name. Partition pruning doesn't compare them, and finds the matching rows.
 SELECT count() FROM t_week_partition WHERE toStartOfWeek(d) = toDate('2025-12-27');
 SELECT countIf(toStartOfWeek(d) = toDate('2025-12-27')) FROM t_week_partition;
 SET week_functions_starting_day = 'auto';
 
 SELECT 'sorting key';
--- The same with the primary key: the first query returns 1 instead of 7.
+-- The same with the primary key.
 CREATE TABLE t_week_sorting (d Date) ENGINE = MergeTree ORDER BY toStartOfWeek(d) SETTINGS index_granularity = 1;
-INSERT INTO t_week_sorting SELECT toDate('2025-12-18') + number FROM numbers(28);
+-- In descending order, so that within a week of the key the rows are not in the order of weeks from Saturday.
+INSERT INTO t_week_sorting SELECT toDate('2026-01-14') - number FROM numbers(28);
 SELECT count() FROM t_week_sorting WHERE toStartOfWeek(d) = toDate('2025-12-27') SETTINGS week_functions_starting_day = 'saturday';
 SELECT countIf(toStartOfWeek(d) = toDate('2025-12-27')) FROM t_week_sorting SETTINGS week_functions_starting_day = 'saturday';
+-- Reading in the order of the key gives the order of weeks from Sunday, not from Saturday.
+SELECT groupArray(w) = arraySort(groupArray(w)) FROM (
+    SELECT toStartOfWeek(d) AS w FROM t_week_sorting ORDER BY toStartOfWeek(d)
+    SETTINGS week_functions_starting_day = 'saturday', optimize_read_in_order = 1, max_threads = 1, enable_parallel_replicas = 0);
+
+-- How many of the 28 granules the primary key keeps. The key is used if the query follows the same rule for weeks as the
+-- key: with the same first day of the week, or with an explicit `mode`. Only the `PrimaryKey` section is read: other
+-- indexes can be added by random settings. Depending on the plan, the lines are prefixed with the lines of the tree.
+SELECT 'granules saturday', extract(arrayFirst(x -> x LIKE '%Granules: %/%', arraySlice(lines, arrayFirstIndex(x -> x LIKE '%PrimaryKey', lines))), 'Granules: \\d+/\\d+')
+FROM (SELECT groupArray(explain) AS lines FROM (
+    EXPLAIN indexes = 1 SELECT count() FROM t_week_sorting WHERE toStartOfWeek(d) = toDate('2025-12-27')
+    SETTINGS use_query_condition_cache = 0, enable_parallel_replicas = 0, week_functions_starting_day = 'saturday'));
+SELECT 'granules sunday', extract(arrayFirst(x -> x LIKE '%Granules: %/%', arraySlice(lines, arrayFirstIndex(x -> x LIKE '%PrimaryKey', lines))), 'Granules: \\d+/\\d+')
+FROM (SELECT groupArray(explain) AS lines FROM (
+    EXPLAIN indexes = 1 SELECT count() FROM t_week_sorting WHERE toStartOfWeek(d) = toDate('2025-12-28')
+    SETTINGS use_query_condition_cache = 0, enable_parallel_replicas = 0, week_functions_starting_day = 'sunday'));
+CREATE TABLE t_week_sorting_mode (d Date) ENGINE = MergeTree ORDER BY toStartOfWeek(d, 0) SETTINGS index_granularity = 1;
+INSERT INTO t_week_sorting_mode SELECT toDate('2026-01-14') - number FROM numbers(28);
+SELECT 'granules saturday, explicit mode', extract(arrayFirst(x -> x LIKE '%Granules: %/%', arraySlice(lines, arrayFirstIndex(x -> x LIKE '%PrimaryKey', lines))), 'Granules: \\d+/\\d+')
+FROM (SELECT groupArray(explain) AS lines FROM (
+    EXPLAIN indexes = 1 SELECT count() FROM t_week_sorting_mode WHERE toStartOfWeek(d, 0) = toDate('2025-12-28')
+    SETTINGS use_query_condition_cache = 0, enable_parallel_replicas = 0, week_functions_starting_day = 'saturday'));
 
 SELECT 'DEFAULT and MATERIALIZED columns';
 -- They are computed with the setting of each `INSERT`.
@@ -577,4 +600,5 @@ DROP TABLE t_week_key;
 DROP TABLE t_week_cache;
 DROP TABLE t_week_partition;
 DROP TABLE t_week_sorting;
+DROP TABLE t_week_sorting_mode;
 DROP TABLE t_week_default;

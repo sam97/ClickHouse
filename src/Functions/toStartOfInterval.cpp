@@ -220,7 +220,7 @@ Int64 convertToResultRepresentation(Int64 value, const DateLUTImpl & time_zone, 
     }
 }
 
-class FunctionToStartOfInterval final : public IFunction
+class FunctionToStartOfInterval final : public IFunction, public IWeekSettingsDependentFunction
 {
 private:
     /// `toStartOfInterval` or `__toStartOfIntervalISOWeek`, see `FunctionToStartOfIntervalOverloadResolver`.
@@ -247,6 +247,15 @@ public:
     }
 
     [[nodiscard]] String getName() const override { return function_name; }
+
+    void updateHashOfWeekRule(SipHash & hash, const DataTypes & arguments) const override
+    {
+        if (overload != ToStartOfIntervalOverload::Default || arguments.size() < 2)
+            return;
+        const auto * interval_type = checkAndGetDataType<DataTypeInterval>(arguments[1].get());
+        if (interval_type && interval_type->getKind() == IntervalKind::Kind::Week)
+            hash.update(first_weekday);
+    }
 
     [[nodiscard]] bool isVariadic() const override { return true; }
     [[nodiscard]] size_t getNumberOfArguments() const override { return 0; }

@@ -34,22 +34,30 @@ namespace Setting
 namespace
 {
 
-class FunctionDateTrunc final : public IFunction
+class FunctionDateTrunc final : public IFunction, public IWeekSettingsDependentFunction
 {
 public:
     FunctionDateTrunc(
         const char * name_,
         FunctionOverloadResolverPtr to_start_of_interval_,
         IntervalKind::Kind datepart_kind_,
-        std::optional<Date32RoundingNarrowing> date32_narrowing_)
+        std::optional<Date32RoundingNarrowing> date32_narrowing_,
+        UInt8 first_weekday_)
         : name(name_)
         , to_start_of_interval(to_start_of_interval_)
         , datepart_kind(datepart_kind_)
         , date32_narrowing(date32_narrowing_)
+        , first_weekday(first_weekday_)
     {
     }
 
     [[nodiscard]] String getName() const override { return name; }
+
+    void updateHashOfWeekRule(SipHash & hash, const DataTypes & /*arguments*/) const override
+    {
+        if (datepart_kind == IntervalKind::Kind::Week)
+            hash.update(first_weekday);
+    }
 
     [[nodiscard]] bool isVariadic() const override { return true; }
     [[nodiscard]] bool isSuitableForShortCircuitArgumentsExecution(const DataTypesWithConstInfo & /*arguments*/) const override { return false; }
@@ -98,6 +106,8 @@ private:
     FunctionOverloadResolverPtr to_start_of_interval;
     IntervalKind::Kind datepart_kind;
     std::optional<Date32RoundingNarrowing> date32_narrowing;
+    /// The day weeks start on, 1 = Monday ... 7 = Sunday.
+    UInt8 first_weekday;
 };
 
 
@@ -289,7 +299,8 @@ public:
         if (args.size() >= 2 && isDate32(removeLowCardinalityAndNullable(args[1].type)))
             date32_narrowing = describeDate32RoundingNarrowing(return_type, datepart_kind, 1, first_weekday);
 
-        auto function = std::make_shared<FunctionDateTrunc>(function_name, to_start_of_interval, datepart_kind, date32_narrowing);
+        auto function
+            = std::make_shared<FunctionDateTrunc>(function_name, to_start_of_interval, datepart_kind, date32_narrowing, first_weekday);
 
         DataTypes data_types(arguments.size());
         for (size_t i = 0; i < arguments.size(); ++i)

@@ -21,7 +21,7 @@ namespace ErrorCodes
 }
 
 template <typename Transform>
-class IFunctionCustomWeek : public IFunction
+class IFunctionCustomWeek : public IFunction, public IWeekSettingsDependentFunction
 {
 public:
     using ModeSpec = typename Transform::ModeSpec;
@@ -36,6 +36,14 @@ public:
     }
 
     [[nodiscard]] String getName() const override { return name; }
+
+    void updateHashOfWeekRule(SipHash & hash, const DataTypes & arguments) const override
+    {
+        /// `mode` is the second argument.
+        if (arguments.size() < 2)
+            updateHashOfWeekSpec(hash, default_spec);
+    }
+
     [[nodiscard]] bool isVariadic() const override { return true; }
     [[nodiscard]] bool isSuitableForShortCircuitArgumentsExecution(const DataTypesWithConstInfo & /*arguments*/) const override { return true; }
     [[nodiscard]] size_t getNumberOfArguments() const override { return 0; }
