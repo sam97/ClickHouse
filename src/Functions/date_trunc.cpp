@@ -106,8 +106,8 @@ class FunctionDateTruncOverloadResolver final : public IFunctionOverloadResolver
 public:
     static constexpr auto name = "dateTrunc";
 
-    /// `dateTrunc` with weeks that start on Monday, as in Trino and LogsQL, regardless of `week_functions_starting_day`. Their
-    /// translations to ClickHouse use it, see `TrinoFunctionMapper.cpp` and `LogsQLPipes.cpp`.
+    /// `dateTrunc` with weeks that start on Monday, as in Trino, regardless of `week_functions_starting_day`. The translation
+    /// of Trino uses it, see `TrinoFunctionMapper.cpp`.
     static constexpr auto iso_week_name = "__dateTruncISOWeek";
 
     FunctionDateTruncOverloadResolver(ContextPtr context, const char * name_, UInt8 first_weekday_)
@@ -125,8 +125,12 @@ public:
         return std::make_unique<FunctionDateTruncOverloadResolver>(context, name, WeekFunctionsSettings(context).firstWeekday(1));
     }
 
+    /// If weeks start on Monday anyway, this is `dateTrunc` itself, and the analyzer renames the call to it. The query sent
+    /// to remote servers is then the same as before `__dateTruncISOWeek` existed, so servers of older versions can run it.
     static FunctionOverloadResolverPtr createISOWeek(ContextPtr context)
     {
+        if (WeekFunctionsSettings(context).firstWeekday(1) == 1)
+            return create(context);
         return std::make_unique<FunctionDateTruncOverloadResolver>(context, iso_week_name, /* first_weekday_ = */ 1);
     }
 

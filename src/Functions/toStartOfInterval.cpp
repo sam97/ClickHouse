@@ -223,6 +223,8 @@ Int64 convertToResultRepresentation(Int64 value, const DateLUTImpl & time_zone, 
 class FunctionToStartOfInterval final : public IFunction
 {
 private:
+    /// `toStartOfInterval` or `__toStartOfIntervalISOWeek`, see `FunctionToStartOfIntervalOverloadResolver`.
+    const char * function_name;
     ToStartOfIntervalOverload overload;
     bool preserve_argument_type;
     std::optional<Date32RoundingNarrowing> date32_narrowing;
@@ -230,21 +232,22 @@ private:
     UInt8 first_weekday;
 
 public:
-    static constexpr auto name = "toStartOfInterval";
-
     FunctionToStartOfInterval(
+        const char * function_name_,
         ToStartOfIntervalOverload overload_,
         bool preserve_argument_type_,
         std::optional<Date32RoundingNarrowing> date32_narrowing_,
         UInt8 first_weekday_)
-        : overload(overload_)
+        : function_name(function_name_)
+        , overload(overload_)
         , preserve_argument_type(preserve_argument_type_)
         , date32_narrowing(date32_narrowing_)
         , first_weekday(first_weekday_)
     {
     }
 
-    [[nodiscard]] String getName() const override { return name; }
+    [[nodiscard]] String getName() const override { return function_name; }
+
     [[nodiscard]] bool isVariadic() const override { return true; }
     [[nodiscard]] size_t getNumberOfArguments() const override { return 0; }
     [[nodiscard]] bool isSuitableForShortCircuitArgumentsExecution(const DataTypesWithConstInfo & /*arguments*/) const override { return false; }
@@ -761,25 +764,43 @@ class FunctionToStartOfIntervalOverloadResolver final : public IFunctionOverload
 public:
     static constexpr auto name = "toStartOfInterval";
 
+    /// `toStartOfInterval` with weeks that start on Monday, as in LogsQL, regardless of `week_functions_starting_day`. The
+    /// translation of LogsQL uses it, see `LogsQLPipes.cpp`.
+    static constexpr auto iso_week_name = "__toStartOfIntervalISOWeek";
+
     static FunctionOverloadResolverPtr create(ContextPtr context_) { return std::make_unique<FunctionToStartOfIntervalOverloadResolver>(context_); }
+
+    /// If weeks start on Monday anyway, this is `toStartOfInterval` itself, and the analyzer renames the call to it. The query
+    /// sent to remote servers is then the same as before `__toStartOfIntervalISOWeek` existed, so servers of older
+    /// versions can run it.
+    static FunctionOverloadResolverPtr createISOWeek(ContextPtr context_)
+    {
+        if (WeekFunctionsSettings(context_).firstWeekday(1) == 1)
+            return create(context_);
+        return std::make_unique<FunctionToStartOfIntervalOverloadResolver>(
+            context_, iso_week_name, context_->getSettingsRef()[Setting::to_start_of_interval_preserves_argument_type], 1);
+    }
 
     explicit FunctionToStartOfIntervalOverloadResolver(ContextPtr context_)
         : FunctionToStartOfIntervalOverloadResolver(
               context_,
+              name,
               context_->getSettingsRef()[Setting::to_start_of_interval_preserves_argument_type],
               WeekFunctionsSettings(context_).firstWeekday(1))
     {
     }
 
-    FunctionToStartOfIntervalOverloadResolver(ContextPtr context_, bool preserve_argument_type_, UInt8 first_weekday_)
-        : enable_extended_results_for_datetime_functions(
+    FunctionToStartOfIntervalOverloadResolver(
+        ContextPtr context_, const char * function_name_, bool preserve_argument_type_, UInt8 first_weekday_)
+        : function_name(function_name_)
+        , enable_extended_results_for_datetime_functions(
               context_->getSettingsRef()[Setting::enable_extended_results_for_datetime_functions])
         , preserve_argument_type(preserve_argument_type_)
         , first_weekday(first_weekday_)
     {
     }
 
-    String getName() const override { return name; }
+    String getName() const override { return function_name; }
     bool isVariadic() const override { return true; }
     size_t getNumberOfArguments() const override { return 0; }
     ColumnNumbers getArgumentsThatAreAlwaysConstant() const override { return {1, 2, 3}; }
@@ -1024,7 +1045,8 @@ public:
             date32_narrowing = describeDate32RoundingNarrowing(return_type, interval_type->getKind(), num_units, first_weekday);
         }
 
-        auto function = std::make_shared<FunctionToStartOfInterval>(overload, preserve_argument_type, date32_narrowing, first_weekday);
+        auto function
+            = std::make_shared<FunctionToStartOfInterval>(function_name, overload, preserve_argument_type, date32_narrowing, first_weekday);
 
         DataTypes data_types(arguments.size());
         for (size_t i = 0; i < arguments.size(); ++i)
@@ -1034,6 +1056,7 @@ public:
     }
 
 private:
+    const char * function_name;
     const bool enable_extended_results_for_datetime_functions;
     const bool preserve_argument_type;
     /// Weeks start on this day without `origin`, see `FunctionToStartOfInterval`.
@@ -1044,7 +1067,8 @@ private:
 
 FunctionOverloadResolverPtr createLegacyToStartOfIntervalOverloadResolver(ContextPtr context, UInt8 first_weekday)
 {
-    return std::make_unique<FunctionToStartOfIntervalOverloadResolver>(context, /* preserve_argument_type_ = */ false, first_weekday);
+    return std::make_unique<FunctionToStartOfIntervalOverloadResolver>(
+        context, FunctionToStartOfIntervalOverloadResolver::name, /* preserve_argument_type_ = */ false, first_weekday);
 }
 
 std::optional<Date32RoundingNarrowing> describeDate32RoundingNarrowing(
@@ -1190,6 +1214,11 @@ SELECT toStartOfInterval(toDateTime('2023-01-01 14:45:00'), INTERVAL 1 MINUTE, t
     }
     factory.registerAlias("time_bucket", "toStartOfInterval", FunctionFactory::Case::Insensitive);
     factory.registerAlias("date_bin", "toStartOfInterval", FunctionFactory::Case::Insensitive);
+
+    factory.registerFunction(
+        FunctionToStartOfIntervalOverloadResolver::iso_week_name,
+        &FunctionToStartOfIntervalOverloadResolver::createISOWeek,
+        FunctionDocumentation::INTERNAL_FUNCTION_DOCS);
 }
 
 }

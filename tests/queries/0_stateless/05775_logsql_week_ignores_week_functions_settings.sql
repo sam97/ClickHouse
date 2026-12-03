@@ -68,3 +68,28 @@ SET dialect = 'clickhouse';
 SELECT toStartOfInterval(_time, INTERVAL 1 WEEK) AS w, count() FROM logs_week_64 GROUP BY w ORDER BY w SETTINGS week_functions_starting_day = 'auto';
 
 DROP TABLE logs_week_64;
+
+SELECT 'stats by week, DateTime at the epoch in a time zone behind UTC';
+DROP TABLE IF EXISTS logs_week_epoch;
+CREATE TABLE logs_week_epoch
+(
+    `_time` DateTime('America/New_York'),
+    `_msg` String
+) ENGINE = Memory;
+INSERT INTO logs_week_epoch VALUES (0, 'epoch');
+
+-- The week of the timestamp zero starts before the range of `DateTime`: the bucket saturates to the timestamp zero, as
+-- `toStartOfInterval` does, and doesn't move past its input.
+SET logsql_table = 'logs_week_epoch';
+SET to_start_of_interval_preserves_argument_type = 1;
+SET week_functions_starting_day = 'auto';
+SET dialect = 'logsql';
+* | stats by (_time:week) count() | sort by (_time);
+SET dialect = 'clickhouse';
+SET week_functions_starting_day = 'sunday';
+SET dialect = 'logsql';
+* | stats by (_time:week) count() | sort by (_time);
+SET dialect = 'clickhouse';
+SELECT toUnixTimestamp(toStartOfInterval(_time, INTERVAL 1 WEEK)) FROM logs_week_epoch SETTINGS week_functions_starting_day = 'auto';
+
+DROP TABLE logs_week_epoch;

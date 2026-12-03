@@ -1948,19 +1948,12 @@ void LogsQLParser::parsePipeStats(Layer & layer, bool need_keyword)
                         throwSyntaxError(fmt::format("cannot parse the time bucket step {}", bucket));
 
                     /// The start of the bucket of `time`. A week starts on Monday regardless of `week_functions_starting_day`:
-                    /// it is computed with `__dateTruncISOWeek`, which keeps the range of `Date32` and `DateTime64` whatever
-                    /// `enable_extended_results_for_datetime_functions` is, and cast to the type that `toStartOfInterval`
-                    /// returns for a week, which depends on `to_start_of_interval_preserves_argument_type`.
-                    const bool is_week_step = Poco::toLower(bucket) == "week";
-                    auto make_bucket_start = [&](ASTPtr time) -> ASTPtr
-                    {
-                        if (!is_week_step)
-                            return makeASTFunction("toStartOfInterval", std::move(time), interval);
-                        ASTPtr type_name = makeASTFunction("toTypeName", makeASTFunction("toStartOfInterval", time->clone(), interval));
-                        ASTPtr week_start
-                            = makeASTFunction("__dateTruncISOWeek", make_intrusive<ASTLiteral>(String("week")), std::move(time));
-                        return makeASTFunction("CAST", std::move(week_start), std::move(type_name));
-                    };
+                    /// it is computed with `__toStartOfIntervalISOWeek`, which is `toStartOfInterval` with weeks that start on
+                    /// Monday, and is `toStartOfInterval` itself when the session's weeks start on Monday anyway.
+                    const char * to_start_of_interval
+                        = Poco::toLower(bucket) == "week" ? "__toStartOfIntervalISOWeek" : "toStartOfInterval";
+                    auto make_bucket_start
+                        = [&](ASTPtr time) -> ASTPtr { return makeASTFunction(to_start_of_interval, std::move(time), interval); };
 
                     if (bucket_offset)
                     {
