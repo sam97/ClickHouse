@@ -1949,7 +1949,7 @@ void LogsQLParser::parsePipeStats(Layer & layer, bool need_keyword)
 
                     /// The start of the bucket of `time`. A week starts on Monday regardless of `week_functions_starting_day`:
                     /// it is computed with `__toStartOfIntervalISOWeek`, which is `toStartOfInterval` with weeks that start on
-                    /// Monday, and is `toStartOfInterval` itself when the session's weeks start on Monday anyway.
+                    /// Monday.
                     const char * to_start_of_interval
                         = Poco::toLower(bucket) == "week" ? "__toStartOfIntervalISOWeek" : "toStartOfInterval";
                     auto make_bucket_start

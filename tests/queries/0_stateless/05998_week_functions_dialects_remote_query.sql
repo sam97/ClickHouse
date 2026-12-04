@@ -1,9 +1,8 @@
 -- Tags: distributed
 
 -- Trino `date_trunc('week', x)` and the LogsQL `week` buckets start weeks on Monday regardless of
--- `week_functions_starting_day`. When the session's weeks start on Monday anyway, they are the native `dateTrunc` and
--- `toStartOfInterval`, also in the query sent to remote servers, so servers that don't know the internal functions with
--- weeks from Monday can run it. With weeks from another day, the remote servers get the internal functions.
+-- `week_functions_starting_day`. They are the internal `__dateTruncISOWeek` and `__toStartOfIntervalISOWeek`, also in the
+-- query sent to remote servers, whatever the session's weeks start on.
 
 SET session_timezone = 'UTC';
 SET prefer_localhost_replica = 0;

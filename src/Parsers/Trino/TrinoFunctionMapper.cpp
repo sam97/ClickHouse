@@ -721,8 +721,7 @@ const std::unordered_map<String, Rewriter> & getRewriters()
             /// `week_functions_starting_day`. Such calls go to `__dateTruncISOWeek`, which is `dateTrunc` with weeks
             /// that always start on Monday, and so do calls with a unit that is not a literal: a constant expression or a
             /// query parameter is resolved only by the analyzer, and it can be `week` too. A literal unit other than
-            /// `week`, parsed as `dateTrunc` parses it, keeps the native `dateTrunc`, with the same results. When the
-            /// session's weeks start on Monday anyway, the analyzer resolves `__dateTruncISOWeek` as `dateTrunc`.
+            /// `week`, parsed as `dateTrunc` parses it, keeps the native `dateTrunc`, with the same results.
             if (arguments.empty())
                 return;
             if (const auto * unit = arguments[0]->as<ASTLiteral>(); unit && unit->value.getType() == Field::Types::String)

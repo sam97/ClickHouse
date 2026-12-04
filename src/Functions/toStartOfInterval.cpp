@@ -781,13 +781,8 @@ public:
 
     static FunctionOverloadResolverPtr create(ContextPtr context_) { return std::make_unique<FunctionToStartOfIntervalOverloadResolver>(context_); }
 
-    /// If weeks start on Monday anyway, this is `toStartOfInterval` itself, and the analyzer renames the call to it. The query
-    /// sent to remote servers is then the same as before `__toStartOfIntervalISOWeek` existed, so servers of older
-    /// versions can run it.
     static FunctionOverloadResolverPtr createISOWeek(ContextPtr context_)
     {
-        if (WeekFunctionsSettings(context_).firstWeekday(1) == 1)
-            return create(context_);
         return std::make_unique<FunctionToStartOfIntervalOverloadResolver>(
             context_, iso_week_name, context_->getSettingsRef()[Setting::to_start_of_interval_preserves_argument_type], 1);
     }
